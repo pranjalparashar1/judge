@@ -3,12 +3,13 @@ import { liveQuery } from 'dexie';
 import { JudgeDB, SETTINGS_ID, defaultSettings, ensureSeeded } from './db';
 import type { Activity, DayClose, EntrySource, Settings, TimeEntry } from './types';
 import { MIN, uuid } from './time';
-import { LocalOnlyBackend, type SyncBackend, syncOnce } from './sync';
+import { CloudflareBackend, LocalOnlyBackend, type SyncBackend, type SyncConfig, loadSyncConfig, saveSyncConfig, syncOnce } from './sync';
+import { TABLES } from './db';
 import { chime } from './sound';
 import { effectiveEnd } from './judge';
 
 export const db = new JudgeDB();
-export let syncBackend: SyncBackend = new LocalOnlyBackend();
+let syncBackend: SyncBackend = new LocalOnlyBackend();
 
 class AppState {
   ready = $state(false);
@@ -18,8 +19,14 @@ class AppState {
   settings = $state<Settings>(defaultSettings());
   now = $state(Date.now());
   toast = $state<string | null>(null);
+  sync = $state<{ on: boolean; status: 'idle' | 'syncing' | 'error'; lastAt: number; error: string }>({
+    on: false, status: 'idle', lastAt: 0, error: '',
+  });
 
-  running = $derived(this.entries.find((e) => e.end === null && !e.deleted) ?? null);
+  // One timer at a time. If two devices each started one before syncing, the newest is the live one.
+  running = $derived(
+    this.entries.filter((e) => e.end === null && !e.deleted).sort((a, b) => b.start - a.start)[0] ?? null,
+  );
   activeActivities = $derived(
     this.activities.filter((a) => !a.deleted && !a.archived).sort((a, b) => a.order - b.order),
   );
@@ -38,12 +45,87 @@ export function toast(msg: string) {
   toastTimer = setTimeout(() => (app.toast = null), 2600);
 }
 
+// Every local write is stamped later than anything already stored, even a record pulled from a device
+// whose clock runs ahead. That keeps last-write-wins honest and lets sync find local changes by stamp.
+let maxSeen = 0;
+export function nextStamp(): number {
+  maxSeen = Math.max(Date.now(), maxSeen + 1);
+  return maxSeen;
+}
 function stamp() {
-  return { updatedAt: Date.now() };
+  return { updatedAt: nextStamp() };
+}
+
+async function loadMaxSeen() {
+  for (const t of TABLES) {
+    const last = await db.table(t).orderBy('updatedAt').last();
+    if (last) maxSeen = Math.max(maxSeen, last.updatedAt);
+  }
+}
+
+// ---------- sync ----------
+let syncing: Promise<void> | null = null;
+let again = false;
+let debounce: ReturnType<typeof setTimeout> | undefined;
+
+export function requestSync(delay = 800) {
+  if (!app.sync.on) return;
+  clearTimeout(debounce);
+  debounce = setTimeout(() => void runSync(), delay);
+}
+
+export async function runSync(): Promise<void> {
+  if (!app.sync.on) return;
+  if (syncing) {
+    again = true;
+    return syncing;
+  }
+  syncing = (async () => {
+    app.sync.status = 'syncing';
+    try {
+      do {
+        again = false;
+        await syncOnce(db, syncBackend);
+      } while (again);
+      await loadMaxSeen();
+      app.sync = { on: true, status: 'idle', lastAt: Date.now(), error: '' };
+    } catch (e) {
+      app.sync = { ...app.sync, status: 'error', error: e instanceof Error ? e.message : 'Sync failed.' };
+    } finally {
+      syncing = null;
+    }
+  })();
+  return syncing;
+}
+
+/** Pair this device with the sync Worker. Checks the code first; on success the first sync runs. */
+export async function connectSync(cfg: SyncConfig) {
+  const backend = new CloudflareBackend(cfg.url.trim(), cfg.token.trim());
+  await backend.check();
+  saveSyncConfig({ url: cfg.url.trim(), token: cfg.token.trim() });
+  syncBackend = backend;
+  // A newly paired device sends everything it has, and fetches everything from the start.
+  await db.meta.bulkPut([{ key: 'lastPush', value: 0 }, { key: 'lastPull', value: 0 }]);
+  app.sync = { on: true, status: 'idle', lastAt: 0, error: '' };
+  await runSync();
+}
+
+export async function disconnectSync() {
+  saveSyncConfig(null);
+  syncBackend = new LocalOnlyBackend();
+  app.sync = { on: false, status: 'idle', lastAt: 0, error: '' };
 }
 
 export async function init() {
   await ensureSeeded(db);
+  await loadMaxSeen();
+  const cfg = loadSyncConfig();
+  if (cfg) {
+    syncBackend = new CloudflareBackend(cfg.url, cfg.token);
+    app.sync.on = true;
+  }
+  // Any local change goes out shortly after; Dexie tells us when tables change.
+  liveQuery(() => Promise.all(TABLES.map((t) => db.table(t).orderBy('updatedAt').last()))).subscribe(() => requestSync());
   liveQuery(() => db.activities.toArray()).subscribe((v) => (app.activities = v));
   liveQuery(() => db.entries.where('deleted').equals(0).toArray()).subscribe((v) => (app.entries = v));
   liveQuery(() => db.dayCloses.where('deleted').equals(0).toArray()).subscribe((v) => (app.dayCloses = v));
@@ -56,10 +138,15 @@ export async function init() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       tick();
-      void syncOnce(db, syncBackend);
+      void runSync();
     }
   });
-  void syncOnce(db, syncBackend);
+  window.addEventListener('online', () => void runSync());
+  // While the app is open, look for the other device's changes every 30 seconds.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void runSync();
+  }, 30_000);
+  void runSync();
 }
 
 async function tick() {
@@ -80,7 +167,7 @@ function makeEntry(activityId: string, start: number, end: number | null, source
   const a = app.activityById(activityId);
   return {
     id: uuid(),
-    updatedAt: Date.now(),
+    updatedAt: nextStamp(),
     deleted: 0,
     userId: null,
     activityId,
@@ -96,8 +183,9 @@ function makeEntry(activityId: string, start: number, end: number | null, source
 export async function startTimer(activityId: string, plannedMin: number | null) {
   const now = Date.now();
   await db.transaction('rw', db.entries, async () => {
-    const r = app.running;
-    if (r) await db.entries.update(r.id, { end: Math.min(now, r.plannedMin ? r.start + r.plannedMin * MIN : now), ...stamp() });
+    for (const r of app.entries.filter((e) => e.end === null && !e.deleted)) {
+      await db.entries.update(r.id, { end: Math.max(r.start, effectiveEnd(r, now)), ...stamp() });
+    }
     await db.entries.put(makeEntry(activityId, now, null, 'timer', plannedMin));
   });
 }
@@ -106,6 +194,10 @@ export async function stopTimer() {
   const r = app.running;
   if (!r) return;
   const now = Date.now();
+  // Close any older timer left running on the other device before it synced.
+  for (const o of app.entries.filter((e) => e.end === null && !e.deleted && e.id !== r.id)) {
+    await db.entries.update(o.id, { end: Math.max(o.start, Math.min(now, r.start)), ...stamp() });
+  }
   if (now - r.start < MIN) {
     // Under a minute: treat as a mis-tap and drop it.
     await db.entries.update(r.id, { deleted: 1, end: now, ...stamp() });

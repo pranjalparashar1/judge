@@ -66,7 +66,7 @@ export function judge(period: Period, entries: TimeEntry[], settings: Settings, 
     if (m <= 0) continue;
     loggedMin += m;
     let anchored = 0;
-    for (const s of e.splits) {
+    for (const s of e.splits ?? []) {
       anchorMin[s.anchor] += m * s.weight;
       anchored += s.weight;
     }

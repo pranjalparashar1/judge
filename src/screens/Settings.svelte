@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { app, db, saveSettings, newActivity, toast, syncBackend } from '../lib/store.svelte';
+  import { app, db, saveSettings, newActivity, toast, connectSync, disconnectSync, runSync } from '../lib/store.svelte';
+  import { loadSyncConfig } from '../lib/sync';
+  import { fmtClock } from '../lib/time';
   import { exportAll, importAll } from '../lib/db';
   import { ANCHORS, ANCHOR_LABEL, type Activity } from '../lib/types';
   import { fmtDur, dateKey } from '../lib/time';
@@ -22,6 +24,40 @@
   function add() {
     draft = newActivity();
     editing = draft.id;
+  }
+
+  // Sync pairing
+  const saved = loadSyncConfig();
+  let syncUrl = $state(saved?.url ?? '');
+  let syncCode = $state('');
+  let pairing = $state(false);
+  let pairError = $state('');
+  let offArmed = $state(false);
+  async function pair() {
+    pairError = '';
+    if (!/^https:\/\//.test(syncUrl.trim())) {
+      pairError = 'The address starts with https://';
+      return;
+    }
+    pairing = true;
+    try {
+      await connectSync({ url: syncUrl, token: syncCode });
+      syncCode = '';
+      toast('Synced.');
+    } catch (e) {
+      pairError = e instanceof Error ? e.message : 'Could not reach the sync server.';
+    } finally {
+      pairing = false;
+    }
+  }
+  function unpair() {
+    if (!offArmed) {
+      offArmed = true;
+      setTimeout(() => (offArmed = false), 4000);
+      return;
+    }
+    offArmed = false;
+    void disconnectSync();
   }
 
   async function doExport() {
@@ -89,13 +125,35 @@
         {/each}
       </section>
 
+      <h2>Sync</h2>
+      <section class="card stack">
+        {#if app.sync.on}
+          <div class="spread">
+            <span class="row"><span class="dot" class:ok={app.sync.status !== 'error'} class:bad={app.sync.status === 'error'}></span>
+              {app.sync.status === 'syncing' ? 'Syncing…' : app.sync.status === 'error' ? 'Not synced' : 'Synced'}</span>
+            <span class="muted small">{app.sync.lastAt ? `Last at ${fmtClock(app.sync.lastAt)}` : ''}</span>
+          </div>
+          {#if app.sync.error}<div class="small err">{app.sync.error}</div>{/if}
+          <div class="row">
+            <button class="btn full" onclick={() => runSync()}>Sync now</button>
+            <button class="btn ghost" onclick={unpair}>{offArmed ? 'Tap again' : 'Turn off'}</button>
+          </div>
+        {:else}
+          <p class="muted small note">Pair this device with your sync server so phone and laptop share one record. Use the same address and code on both.</p>
+          <label class="field">Server address <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://judge-sync.….workers.dev" bind:value={syncUrl} /></label>
+          <label class="field">Pairing code <input type="password" autocapitalize="off" autocorrect="off" spellcheck="false" bind:value={syncCode} /></label>
+          {#if pairError}<div class="small err">{pairError}</div>{/if}
+          <button class="btn primary full" disabled={pairing || !syncUrl || !syncCode} onclick={pair}>{pairing ? 'Pairing…' : 'Pair'}</button>
+        {/if}
+      </section>
+
       <h2>Data</h2>
       <section class="card stack">
         <div class="row">
           <button class="btn full" onclick={doExport}>Export</button>
           <label class="btn full">Import<input type="file" accept="application/json,.json" onchange={doImport} hidden /></label>
         </div>
-        <p class="muted small note">Everything is kept on this device{syncBackend.name === 'local' ? '. Sync between phone and laptop comes next' : ''}. Export now and then as a backup.</p>
+        <p class="muted small note">Export now and then as a backup. It doesn't depend on sync.</p>
       </section>
     </div>
 
@@ -124,7 +182,7 @@
       </section>
     </div>
   </div>
-  <p class="muted small foot">Judge 1.0</p>
+  <p class="muted small foot">Judge 1.1</p>
 </div>
 
 <style>
@@ -138,5 +196,9 @@
   .act-row.arch { opacity: .5; }
   .add { color: var(--muted); margin-top: 6px; }
   label.btn { cursor: pointer; }
+  .dot.ok { background: var(--physical); }
+  .dot.bad { background: #8e8c85; }
+  .err { color: #ff8a80; }
+  input[type="url"], input[type="password"] { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 8px 12px; font-size: 16px; width: 100%; }
   .foot { text-align: center; opacity: .55; font-size: 12.5px; }
 </style>

@@ -17,7 +17,7 @@ Open https://pranjalparashar1.github.io/judge/ :
 - **iPhone:** in Safari, Share → Add to Home Screen.
 - **Laptop:** in Chrome, the install icon in the address bar, or just a tab.
 
-Phone and laptop don't share data yet; sync is the next step (see below).
+To share one record between phone and laptop, set up sync once (below) and pair both devices in Settings.
 
 ## Screens
 
@@ -56,4 +56,24 @@ Notes:
 - **No background alerts in v1.** A soft chime plays when a focus timer ends only if the app is open (iOS web apps can't schedule local notifications).
 - **Quick logs end now, or just before whatever is already logged**, so they never overlap.
 - **Look and feel** follow Kiron's design system (`pranjalparashar1/kiron`, `DESIGN.md`): true black, Poppins, greys rising from black, colour only for state, transform/opacity-only motion. Purgatory is a quiet grey, never red: a fair judge, not a cruel one.
-- **Sync later:** write one class implementing `SyncBackend` (push, pull, optional subscribe) and set it in `store.svelte.ts`. Nothing else changes.
+- **Sync** is local-first: every change goes to IndexedDB, then to the Worker within a second; the other device picks it up when it's opened or comes back to the front, and every 30 seconds while open. Last write wins per record; deletes are soft. Each local write is stamped later than anything already stored, so a device whose clock runs ahead can't hide a newer change. Another backend only needs a class implementing `SyncBackend`.
+
+## Sync (Cloudflare Worker + D1)
+
+`worker/` is a tiny Worker with three routes (`/health`, `/push`, `/pull`) and one D1 table. It sits behind one secret, the pairing code. Free tier is far more than one person needs.
+
+One-time setup, on the laptop (needs a free Cloudflare account):
+
+```bash
+cd worker
+npm install
+npx wrangler login
+npx wrangler d1 create judge          # copy the database_id it prints into wrangler.toml
+npm run migrate                       # creates the table
+npx wrangler secret put SYNC_TOKEN    # paste a long random code, e.g. from: openssl rand -base64 24
+npm run deploy                        # prints https://judge-sync.<you>.workers.dev
+```
+
+Then in Judge, on each device: **Settings → Sync**, paste the Worker address and the code, tap **Pair**. Pair the device with the most data first.
+
+Local test: `npx wrangler d1 migrations apply judge --local`, put `SYNC_TOKEN=...` in `worker/.dev.vars`, `npx wrangler dev`.

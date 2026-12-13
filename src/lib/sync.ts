@@ -66,9 +66,78 @@ export async function syncOnce(db: JudgeDB, backend: SyncBackend): Promise<{ pus
   }
   if (out.length) await backend.push(out);
   await db.meta.put({ key: 'lastPush', value: maxPushed });
+  // Note: lastPush relies on local writes always being stamped later than anything already stored
+  // (see nextStamp in store.svelte.ts), so a pulled record from a device whose clock runs ahead can't
+  // hide a later local change.
 
   const { records, cursor } = await backend.pull(lastPull);
   const pulled = await applyRemote(db, records);
   await db.meta.put({ key: 'lastPull', value: cursor });
   return { pushed: out.length, pulled };
+}
+
+/** Talks to the Judge Worker (worker/src/index.ts) on Cloudflare. */
+export class CloudflareBackend implements SyncBackend {
+  readonly name = 'cloudflare';
+  constructor(private url: string, private token: string) {
+    this.url = url.replace(/\/+$/, '');
+  }
+
+  private async call(path: string, init: RequestInit = {}): Promise<Response> {
+    const res = await fetch(this.url + path, {
+      ...init,
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+    });
+    if (res.status === 401) throw new SyncError('That pairing code was not accepted.');
+    if (!res.ok) throw new SyncError(`Sync server answered ${res.status}.`);
+    return res;
+  }
+
+  async check(): Promise<void> {
+    await this.call('/health');
+  }
+
+  async ready() {
+    return typeof navigator === 'undefined' || navigator.onLine !== false;
+  }
+
+  async push(records: SyncRecord[]) {
+    for (let i = 0; i < records.length; i += 400) {
+      await this.call('/push', { method: 'POST', body: JSON.stringify({ records: records.slice(i, i + 400) }) });
+    }
+  }
+
+  async pull(since: number) {
+    const all: SyncRecord[] = [];
+    let cursor = since;
+    for (let i = 0; i < 50; i++) {
+      const res = await this.call(`/pull?since=${cursor}`);
+      const body = (await res.json()) as { records: SyncRecord[]; cursor: number; more: boolean };
+      all.push(...body.records);
+      cursor = body.cursor;
+      if (!body.more) break;
+    }
+    return { records: all, cursor };
+  }
+}
+
+export class SyncError extends Error {}
+
+// Where this device syncs to. Kept in localStorage (per device), never in the synced data.
+const CONFIG_KEY = 'judge.sync';
+export interface SyncConfig {
+  url: string;
+  token: string;
+}
+export function loadSyncConfig(): SyncConfig | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? 'null');
+    return c?.url && c?.token ? c : null;
+  } catch {
+    return null;
+  }
+}
+export function saveSyncConfig(c: SyncConfig | null) {
+  if (c) localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
+  else localStorage.removeItem(CONFIG_KEY);
 }

@@ -1,7 +1,6 @@
 // Local store: IndexedDB through Dexie. Every write goes here first; the UI never waits on a network.
 import Dexie, { type EntityTable } from 'dexie';
 import type { Activity, DayClose, Settings, Split, Table, TimeEntry } from './types';
-import { uuid } from './time';
 
 export class JudgeDB extends Dexie {
   activities!: EntityTable<Activity, 'id'>;
@@ -18,6 +17,19 @@ export class JudgeDB extends Dexie {
       dayCloses: 'id, updatedAt, deleted, date',
       settings: 'id, updatedAt',
       meta: 'key',
+    });
+    // 1.1: seed activities get fixed ids so two devices don't each bring their own nine when they pair.
+    // Re-key the ones v1.0 seeded with random ids, and point their entries at the new ids.
+    this.version(2).stores({}).upgrade(async (tx) => {
+      const names = new Map(SEED.map(([name]) => [name, seedId(name)]));
+      const acts = await tx.table('activities').toArray();
+      for (const a of acts as Activity[]) {
+        const fixed = names.get(a.name);
+        if (!fixed || a.id === fixed) continue;
+        await tx.table('activities').delete(a.id);
+        await tx.table('activities').put({ ...a, id: fixed, updatedAt: 1 });
+        await tx.table('entries').filter((e: { activityId: string }) => e.activityId === a.id).modify({ activityId: fixed });
+      }
     });
   }
 }
@@ -56,9 +68,15 @@ const SEED: [string, Split[], number][] = [
   ['Cooking healthy', half('physical', 'personal'), 40],
 ];
 
-export function seedActivities(now = Date.now()): Activity[] {
+// Seed ids are fixed, so a phone and a laptop that both seed end up with the same nine activities
+// once they sync, not eighteen.
+export function seedId(name: string): string {
+  return `seed-${name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '')}`;
+}
+
+export function seedActivities(now = 1): Activity[] {
   return SEED.map(([name, anchors, defaultMinutes], i) => ({
-    id: uuid(),
+    id: seedId(name),
     updatedAt: now,
     deleted: 0,
     userId: null,
@@ -76,7 +94,7 @@ export async function ensureSeeded(db: JudgeDB): Promise<void> {
     const seeded = await db.meta.get('seeded');
     if (seeded) return;
     await db.activities.bulkPut(seedActivities());
-    if (!(await db.settings.get(SETTINGS_ID))) await db.settings.put({ ...defaultSettings(), updatedAt: Date.now() });
+    if (!(await db.settings.get(SETTINGS_ID))) await db.settings.put({ ...defaultSettings(), updatedAt: 1 });
     await db.meta.put({ key: 'seeded', value: true });
   });
 }

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect } from 'vitest';
+import Dexie from 'dexie';
 import { JudgeDB, ensureSeeded, exportAll, importAll } from '../src/lib/db';
 import { applyRemote, syncOnce, type SyncBackend, type SyncRecord } from '../src/lib/sync';
 
@@ -47,10 +48,27 @@ describe('local store', () => {
     const phone = new JudgeDB('t5');
     const laptop = new JudgeDB('t6');
     await ensureSeeded(phone);
+    await ensureSeeded(laptop); // both devices seed on first open; fixed ids keep it at nine
     const r1 = await syncOnce(phone, mem);
     expect(r1.pushed).toBeGreaterThan(0);
     const r2 = await syncOnce(laptop, mem);
-    expect(r2.pulled).toBe(r1.pushed);
+    expect(r2.pulled).toBe(0); // identical seeds: nothing newer to take
     expect(await laptop.activities.count()).toBe(9);
+  });
+});
+
+describe('upgrade from 1.0', () => {
+  it('re-keys seeded activities to fixed ids and keeps their entries attached', async () => {
+    const old = new Dexie('t7');
+    old.version(1).stores({ activities: 'id, updatedAt, deleted, order', entries: 'id, updatedAt, deleted, start, end', dayCloses: 'id, updatedAt, deleted, date', settings: 'id, updatedAt', meta: 'key' });
+    await old.table('activities').bulkPut([
+      { id: 'rand-1', name: 'Running', anchors: [{ anchor: 'physical', weight: 1 }], updatedAt: 5, deleted: 0 },
+      { id: 'rand-2', name: 'Swimming', anchors: [{ anchor: 'physical', weight: 1 }], updatedAt: 5, deleted: 0 },
+    ]);
+    await old.table('entries').put({ id: 'e1', activityId: 'rand-1', start: 1, end: 2, updatedAt: 5, deleted: 0 });
+    old.close();
+    const db = new JudgeDB('t7');
+    expect((await db.activities.toArray()).map((a) => a.id).sort()).toEqual(['rand-2', 'seed-running']);
+    expect((await db.entries.get('e1'))!.activityId).toBe('seed-running');
   });
 });
