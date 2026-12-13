@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Type-check the sync Worker
+        run: cd worker && npm ci && npx tsc -p .
       # Project sites are served from /<repo>/, so the app, manifest scope/start_url and service worker follow it.
       - run: npm run build
         env:

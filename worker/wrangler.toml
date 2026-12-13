@@ -1,0 +1,11 @@
+# Judge sync: one Worker + one D1 database, for one person.
+# Setup steps are in ../README.md under "Sync".
+name = "judge-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "judge"
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+migrations_dir = "migrations"
