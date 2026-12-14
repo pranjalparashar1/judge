@@ -38,11 +38,23 @@
     picked = null;
   }
 
-  const todayLog = $derived(
+  const todayEntries = $derived(
     app.entries
       .filter((e) => !e.deleted && e.end !== null && e.start < today.end.getTime() && e.end > today.start.getTime())
       .sort((a, b) => b.start - a.start),
   );
+  // Today's log, one row per activity with its total; tap a row to see the entries behind it.
+  const todayLog = $derived.by(() => {
+    const groups = new Map<string, { id: string; entries: typeof todayEntries; min: number }>();
+    for (const e of todayEntries) {
+      const g = groups.get(e.activityId) ?? { id: e.activityId, entries: [], min: 0 };
+      g.entries.push(e);
+      g.min += (effectiveEnd(e, app.now) - e.start) / 60000;
+      groups.set(e.activityId, g);
+    }
+    return [...groups.values()].sort((a, b) => b.min - a.min);
+  });
+  let open = $state<string | null>(null);
   let armed = $state<string | null>(null);
   function remove(id: string) {
     if (armed !== id) {
@@ -125,14 +137,25 @@
   {#if todayLog.length}
     <section class="list">
       <h2>Today's log</h2>
-      {#each todayLog as e (e.id)}
-        <div class="item spread">
-          <span class="row"><span class="dots">{#each e.splits as s (s.anchor)}<span class="dot {s.anchor}"></span>{:else}<span class="dot none"></span>{/each}</span>{app.activityById(e.activityId)?.name ?? 'Activity'}</span>
-          <span class="row">
-            <span class="muted small">{fmtClock(e.start)} · {fmtDur((effectiveEnd(e, app.now) - e.start) / 60000)}</span>
-            <button class="x" class:armed={armed === e.id} onclick={() => remove(e.id)} aria-label="Delete">{armed === e.id ? 'Delete?' : '×'}</button>
-          </span>
-        </div>
+      {#each todayLog as g (g.id)}
+        {@const a = app.activityById(g.id)}
+        <button class="item spread" class:open={open === g.id} onclick={() => (open = open === g.id ? null : g.id)}>
+          <span class="row"><span class="dots">{#each a?.anchors ?? [] as s (s.anchor)}<span class="dot {s.anchor}"></span>{:else}<span class="dot none"></span>{/each}</span>{a?.name ?? 'Activity'}</span>
+          <span class="row"><b class="total">{fmtDur(g.min)}</b><span class="muted small count">{g.entries.length > 1 ? `×${g.entries.length}` : ''}</span><span class="chev">›</span></span>
+        </button>
+        {#if open === g.id}
+          <div class="entries">
+            {#each g.entries as e (e.id)}
+              <div class="entry spread">
+                <span class="muted small">{fmtClock(e.start)}–{fmtClock(effectiveEnd(e, app.now))}</span>
+                <span class="row">
+                  <span class="small">{fmtDur((effectiveEnd(e, app.now) - e.start) / 60000)}</span>
+                  <button class="x" class:armed={armed === e.id} onclick={() => remove(e.id)} aria-label="Delete">{armed === e.id ? 'Delete?' : '×'}</button>
+                </span>
+              </div>
+            {/each}
+          </div>
+        {/if}
       {/each}
     </section>
   {/if}
@@ -164,7 +187,13 @@
   .chip.start { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
   .list { display: flex; flex-direction: column; }
   .list h2 { margin-bottom: 6px; }
-  .item { min-height: 48px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .item { min-height: 52px; border: 0; border-bottom: 1px solid var(--line); background: none; width: 100%; text-align: left; font-size: 15px; padding: 0; }
+  .total { font-weight: 700; }
+  .count { min-width: 22px; }
+  .chev { color: var(--faint); font-size: 20px; transition: transform .2s; }
+  .item.open .chev { transform: rotate(90deg); }
+  .entries { padding: 4px 0 8px 20px; border-bottom: 1px solid var(--line); animation: up .25s cubic-bezier(.25,.6,.3,1) both; }
+  .entry { min-height: 40px; }
   .x { border: 0; background: none; color: var(--faint); min-width: 36px; height: 36px; font-size: 18px; border-radius: 8px; }
   .x.armed { color: #a03a2a; font-size: 13px; font-weight: 700; }
 </style>
