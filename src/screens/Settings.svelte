@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { app, db, saveSettings, newActivity, toast, connectSync, disconnectSync, runSync } from '../lib/store.svelte';
+  import { app, db, newActivity, toast, connectSync, disconnectSync, runSync } from '../lib/store.svelte';
   import { loadSyncConfig } from '../lib/sync';
   import { fmtClock } from '../lib/time';
   import { exportAll, importAll } from '../lib/db';
-  import { ANCHORS, ANCHOR_LABEL, type Activity } from '../lib/types';
-  import { fmtDur, dateKey } from '../lib/time';
+  import { ANCHOR_LABEL, type Activity } from '../lib/types';
+  import { dateKey } from '../lib/time';
   import ActivityEditor from '../components/ActivityEditor.svelte';
 
   let editing = $state<string | null>(null);
@@ -15,12 +15,6 @@
   );
   const archivedCount = $derived(app.activities.filter((a) => !a.deleted && a.archived).length);
 
-  function setHours(v: number) {
-    if (v >= 8 && v <= 20) void saveSettings({ wakingHoursPerDay: v });
-  }
-  function setFloor(a: (typeof ANCHORS)[number], pct: number) {
-    if (pct >= 0 && pct <= 60) void saveSettings({ floors: { ...app.settings.floors, [a]: pct / 100 } });
-  }
   function add() {
     draft = newActivity();
     editing = draft.id;
@@ -94,35 +88,34 @@
 </script>
 
 <div class="page">
-  <h1>Settings</h1>
+  <div class="spread">
+    <h1>Settings</h1>
+    <a class="btn ghost" href="#/today">Done</a>
+  </div>
 
-  <div class="cols">
-    <div>
-      <h2>Your day</h2>
-      <section class="card stack">
-        <div class="spread">
-          <span>Waking hours a day</span>
-          <input class="num" type="number" inputmode="numeric" min="8" max="20" value={app.settings.wakingHoursPerDay} onchange={(e) => setHours(+e.currentTarget.value)} />
-        </div>
-        <div class="spread">
-          <span>Focus timer (minutes)</span>
-          <input class="num" type="number" inputmode="numeric" min="5" max="120" step="5" value={app.settings.pomodoroMin} onchange={(e) => { const v = +e.currentTarget.value; if (v >= 5 && v <= 120) void saveSettings({ pomodoroMin: v }); }} />
-        </div>
-      </section>
-
-      <h2>Floors</h2>
-      <section class="card stack">
-        <p class="muted small note">The least each anchor should get, as a share of waking time. A period is judged Providence when every anchor reaches its floor.</p>
-        {#each ANCHORS as a (a)}
-          <div class="spread">
-            <span class="row"><span class="dot {a}"></span>{ANCHOR_LABEL[a]}</span>
-            <span class="row">
-              <span class="muted small">{fmtDur(app.settings.floors[a] * app.settings.wakingHoursPerDay * 60)}/day</span>
-              <input class="num" type="number" inputmode="numeric" min="0" max="60" value={Math.round(app.settings.floors[a] * 100)} onchange={(e) => setFloor(a, +e.currentTarget.value)} />
-              <span class="muted">%</span>
-            </span>
+  <div>
+    <div class="stack-col">
+      <h2>Activities</h2>
+      <section class="card acts">
+        {#each list as a (a.id)}
+          <div class="act">
+            <button class="act-row" class:arch={a.archived} onclick={() => { draft = null; editing = editing === a.id ? null : a.id; }}>
+              <span class="row"><span class="dots">{#each a.anchors as s (s.anchor)}<span class="dot {s.anchor}"></span>{:else}<span class="dot none"></span>{/each}</span>{a.name}</span>
+              <span class="muted small">{a.anchors.map((s) => (a.anchors.length > 1 ? `${ANCHOR_LABEL[s.anchor]} ${Math.round(s.weight * 100)}%` : ANCHOR_LABEL[s.anchor])).join(' · ') || 'Purgatory'}</span>
+            </button>
+            {#if editing === a.id && !draft}
+              <ActivityEditor activity={a} onclose={() => (editing = null)} />
+            {/if}
           </div>
         {/each}
+        {#if draft && editing === draft.id}
+          <ActivityEditor activity={draft} onclose={() => { editing = null; draft = null; }} />
+        {:else}
+          <button class="btn ghost full add" onclick={add}>+ New activity</button>
+        {/if}
+        {#if archivedCount}
+          <button class="btn ghost full add" onclick={() => (showArchived = !showArchived)}>{showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}</button>
+        {/if}
       </section>
 
       <h2>Sync</h2>
@@ -157,35 +150,13 @@
       </section>
     </div>
 
-    <div>
-      <h2>Activities</h2>
-      <section class="card acts">
-        {#each list as a (a.id)}
-          <div class="act">
-            <button class="act-row" class:arch={a.archived} onclick={() => { draft = null; editing = editing === a.id ? null : a.id; }}>
-              <span class="row"><span class="dots">{#each a.anchors as s (s.anchor)}<span class="dot {s.anchor}"></span>{:else}<span class="dot none"></span>{/each}</span>{a.name}</span>
-              <span class="muted small">{a.anchors.map((s) => (a.anchors.length > 1 ? `${ANCHOR_LABEL[s.anchor]} ${Math.round(s.weight * 100)}%` : ANCHOR_LABEL[s.anchor])).join(' · ') || 'Purgatory'}</span>
-            </button>
-            {#if editing === a.id && !draft}
-              <ActivityEditor activity={a} onclose={() => (editing = null)} />
-            {/if}
-          </div>
-        {/each}
-        {#if draft && editing === draft.id}
-          <ActivityEditor activity={draft} onclose={() => { editing = null; draft = null; }} />
-        {:else}
-          <button class="btn ghost full add" onclick={add}>+ New activity</button>
-        {/if}
-        {#if archivedCount}
-          <button class="btn ghost full add" onclick={() => (showArchived = !showArchived)}>{showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}</button>
-        {/if}
-      </section>
-    </div>
   </div>
-  <p class="muted small foot">Judge 1.1</p>
+  <p class="muted small foot">Judge 1.2 · You're awake 16 hours a day. A day is Providence when each anchor gets at least 10% of them.</p>
 </div>
 
 <style>
+  .stack-col { display: flex; flex-direction: column; gap: 16px; }
+  a.btn { text-decoration: none; }
   .stack { display: flex; flex-direction: column; gap: 14px; }
   .num { width: 76px; text-align: center; }
   .note { margin: 0; }
@@ -198,7 +169,7 @@
   label.btn { cursor: pointer; }
   .dot.ok { background: var(--physical); }
   .dot.bad { background: #8e8c85; }
-  .err { color: #ff8a80; }
+  .err { color: #a03a2a; }
   input[type="url"], input[type="password"] { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 8px 12px; font-size: 16px; width: 100%; }
   .foot { text-align: center; opacity: .55; font-size: 12.5px; }
 </style>

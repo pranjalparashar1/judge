@@ -1,5 +1,6 @@
-/* Judge styles. Look and feel follow Kiron's design system (true black, Poppins, greys that rise from black,
-   colour only for state, transform/opacity-only motion). Anchor colours are Judge's own. */
+/* Judge styles. Light theme from Sanzo Wada, A Dictionary of Color Combinations, #294:
+   Sulpher Yellow #f5ecc2 (page), Cream Yellow #fdbf68, Salvia Blue #97acc8, Cossack Green #437742.
+   Text is a warm near-black outside the combination, because the set's own best contrast is 4.46:1. */
 @font-face { font-family: "Poppins"; font-weight: 400; font-display: swap; src: url("/fonts/poppins-400.woff2") format("woff2"); }
 @font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url("/fonts/poppins-500.woff2") format("woff2"); }
 @font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url("/fonts/poppins-600.woff2") format("woff2"); }
@@ -7,21 +8,17 @@
 @font-face { font-family: "Poppins"; font-weight: 800; font-display: swap; src: url("/fonts/poppins-800.woff2") format("woff2"); }
 
 :root {
-  --bg: #000; --surface: #10100f; --surface2: #1a1a18; --line: #272725;
-  --ink: #faf9f5; --muted: #b0aea5; --faint: #6f6d66;
-  --accent: #d97757; --accent-ink: #141413; --accent-soft: #33241d;
-  --blue: #6a9bcc;
+  --bg: #f5ecc2; --surface: rgba(255,255,255,.38); --surface2: rgba(42,40,30,.07); --line: rgba(42,40,30,.14);
+  --ink: #2a281e; --muted: #6b6650; --faint: #8f8970;
+  --accent: #437742; --accent-ink: #f5ecc2; --accent-soft: rgba(67,119,66,.14);
+  --blue: #97acc8;
   /* anchors */
-  --physical: #7fb36a; --personal: #6a9bcc; --professional: #e3b04b;
-  /* the two paths: Providence is warm light, Purgatory is a quiet grey (never red: a fair judge, not a cruel one) */
-  --providence: #f3e3b5; --purgatory: #3a3936;
+  --physical: #437742; --personal: #97acc8; --professional: #fdbf68;
+  --providence: #437742; --purgatory: rgba(42,40,30,.1);
   --font: "Poppins", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --r: 12px; --w: 560px;
-  color-scheme: dark;
+  --r: 16px; --w: 520px;
+  color-scheme: light;
 }
-@supports (color: color(display-p3 1 1 1)) { @media (color-gamut: p3) {
-  :root { --accent: color(display-p3 0.851 0.467 0.341); --personal: color(display-p3 0.416 0.608 0.8); }
-} }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); }
@@ -39,7 +36,7 @@ button { cursor: pointer; }
 
 .page {
   max-width: var(--w); margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 14px) max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: calc(env(safe-area-inset-top) + 14px) max(16px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 16px;
   animation: up .38s cubic-bezier(.25,.6,.3,1) both;
 }
@@ -61,10 +58,10 @@ h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacin
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 .btn.ghost { background: transparent; }
-.btn.danger { color: #ff8a80; border-color: #4a1517; background: transparent; }
+.btn.danger { color: #a03a2a; border-color: rgba(160,58,42,.3); background: transparent; }
 .btn.full { width: 100%; }
-.btn.xl { min-height: 64px; font-size: 20px; border-radius: 16px; box-shadow: 0 5px 0 #8f4630; }
-.btn.xl:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f4630; }
+.btn.xl { min-height: 64px; font-size: 20px; border-radius: 16px;  }
+.btn.xl:active { transform: translateY(3px);  }
 .btn[disabled] { opacity: .4; }
 .icon-btn { width: 44px; height: 44px; border-radius: 10px; border: 0; background: transparent; font-size: 22px; display: grid; place-items: center; }
 .icon-btn:active { transform: scale(.9); }
@@ -93,7 +90,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 /* bottom tab bar */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  background: rgba(16,16,15,.96); border-top: 1px solid var(--line);
+  background: var(--bg); border-top: 1px solid var(--line);
   padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));
   display: flex; justify-content: center;
 }
@@ -104,11 +101,11 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 }
 .tabs a svg { width: 24px; height: 24px; }
 .tabs a.on { color: var(--ink); }
-.statusbar { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #000; z-index: 11; }
+.statusbar { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 11; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20;
-  transform: translateX(-50%); background: var(--ink); color: #000; border-radius: 10px;
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 20;
+  transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 10px;
   padding: 10px 16px; font-size: 15px; font-weight: 600; max-width: calc(100vw - 32px); text-align: center;
   animation: toast .3s cubic-bezier(.25,.6,.3,1) both;
 }
@@ -116,7 +113,6 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 
 /* Wider screens (the laptop): two columns where a screen offers them. */
 @media (min-width: 900px) {
-  :root { --w: 1040px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   .cols > div { display: flex; flex-direction: column; gap: 16px; }
 }

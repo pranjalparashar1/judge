@@ -90,5 +90,5 @@
   .field-like { display: flex; flex-direction: column; gap: 8px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .slider { width: 100%; accent-color: var(--accent); }
-  .err { color: #ff8a80; }
+  .err { color: #a03a2a; }
 </style>
