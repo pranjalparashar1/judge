@@ -1,6 +1,5 @@
-/* Judge styles. Light theme from Sanzo Wada, A Dictionary of Color Combinations, #294:
-   Sulpher Yellow #f5ecc2 (page), Cream Yellow #fdbf68, Salvia Blue #97acc8, Cossack Green #437742.
-   Text is a warm near-black outside the combination, because the set's own best contrast is 4.46:1. */
+/* Judge styles. White page, colours from Sanzo Wada, A Dictionary of Color Combinations, #247:
+   Apricot Yellow #ffdd00, Raw Sienna #bb7125, Benzol Green #00978d, Deep Lyons Blue #1c4286 (text and buttons). */
 @font-face { font-family: "Poppins"; font-weight: 400; font-display: swap; src: url("/fonts/poppins-400.woff2") format("woff2"); }
 @font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url("/fonts/poppins-500.woff2") format("woff2"); }
 @font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url("/fonts/poppins-600.woff2") format("woff2"); }
@@ -8,13 +7,13 @@
 @font-face { font-family: "Poppins"; font-weight: 800; font-display: swap; src: url("/fonts/poppins-800.woff2") format("woff2"); }
 
 :root {
-  --bg: #f5ecc2; --surface: rgba(255,255,255,.38); --surface2: rgba(42,40,30,.07); --line: rgba(42,40,30,.14);
-  --ink: #2a281e; --muted: #6b6650; --faint: #8f8970;
-  --accent: #437742; --accent-ink: #f5ecc2; --accent-soft: rgba(67,119,66,.14);
-  --blue: #97acc8;
+  --bg: #ffffff; --surface: #ffffff; --surface2: rgba(28,66,134,.06); --line: rgba(28,66,134,.14);
+  --ink: #1c4286; --muted: rgba(28,66,134,.68); --faint: rgba(28,66,134,.45);
+  --accent: #1c4286; --accent-ink: #ffffff; --accent-soft: rgba(28,66,134,.08);
+  --blue: #1c4286;
   /* anchors */
-  --physical: #437742; --personal: #97acc8; --professional: #fdbf68;
-  --providence: #437742; --purgatory: rgba(42,40,30,.1);
+  --physical: #00978d; --personal: #bb7125; --professional: #ffdd00;
+  --providence: #00978d; --purgatory: rgba(28,66,134,.08);
   --font: "Poppins", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --r: 16px; --w: 520px;
   color-scheme: light;
@@ -74,7 +73,7 @@ h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacin
 .chip.on { border-color: var(--accent); background: var(--accent-soft); }
 
 .dots { display: inline-flex; gap: 3px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; }
+.dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(28,66,134,.15); }
 .dot.physical, .fill.physical { background: var(--physical); }
 .dot.personal, .fill.personal { background: var(--personal); }
 .dot.professional, .fill.professional { background: var(--professional); }
